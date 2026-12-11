@@ -281,10 +281,8 @@ private:
     juce::dsp::DryWetMixer<float> dryWetMixer { 1024 };
 
     // Tight is a filter cutoff frequency (perceived logarithmically), so it
-    // uses multiplicative smoothing; Mix uses linear smoothing and must be
-    // able to reach exactly 0.
+    // uses multiplicative smoothing.
     juce::SmoothedValue<float, juce::ValueSmoothingTypes::Multiplicative> tightFrequencySmoothed;
-    juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> mixSmoothed;
 
     // Last commanded values (ParameterLayout defaults until a setter is
     // called), re-applied on every prepare() so re-prepare (sample-rate

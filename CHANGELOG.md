@@ -66,6 +66,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Changing preset no longer overshoots (changes the sound during a preset change; needs a
+  listening check).** Tone Voice now ramps over 50 ms like the other tone controls instead of
+  stepping, and Mix is smoothed once instead of twice, so both stay in step with Level. Switching
+  to Cut-Through Lead-Adjacent or Full Dry/Wet Blend peaked at +0.57 and +0.34 dBFS on the
+  reference programme, although both settings sit below 0 dBFS. Settled sound is unchanged.
+
 - **Release notes are the changelog again, not a list of PR titles.** `release.yml` now builds the
   release body from this file's section for the tag being released, via the suite-wide
   `basilica-audio/.github/release-notes` action, and appends what a downloader actually needs: what

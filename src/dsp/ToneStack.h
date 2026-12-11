@@ -36,10 +36,7 @@ public:
     // see ToneStack.cpp for the fixed dB tilt table. The tilt is added on
     // top of the (still fully live) Bass/Mid/Treble band gains above, so the
     // knobs keep working normally on top of whichever voice is selected.
-    // Like Bright in TenebraeEngine, this is a discrete switch rather than a
-    // continuous control, so it is intentionally not smoothed - selecting a
-    // new voice may produce a small audible step, same as a physical amp's
-    // channel/voicing switch.
+    // A change of voice ramps over the same time as the band gains.
     void setToneVoice (int newToneVoiceIndex);
 
     // Recomputes filter coefficients from the smoothed band-gain values and
