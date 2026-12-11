@@ -32,7 +32,7 @@ endif()
 CPMAddPackage(
     NAME JUCE
     GITHUB_REPOSITORY juce-framework/JUCE
-    GIT_TAG 8.0.14
+    GIT_TAG 8.0.18-security
     GIT_SHALLOW TRUE
 )
 
@@ -183,7 +183,7 @@ set(CTEST_OUTPUT_ON_FAILURE ON)
 CPMAddPackage(
     NAME Catch2
     GITHUB_REPOSITORY catchorg/Catch2
-    GIT_TAG v3.15.2
+    GIT_TAG v3.16.1
 )
 
 file(GLOB_RECURSE TenebraeTestSources CONFIGURE_DEPENDS
