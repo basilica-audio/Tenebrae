@@ -15,7 +15,7 @@ M1 also fixed a real pre-existing bug found via broadened test coverage: `Tenebr
 
 ## Build & test
 ```sh
-export CPM_SOURCE_CACHE="$HOME/.cache/CPM"      # shared JUCE 8.0.14 + Catch2 cache
+export CPM_SOURCE_CACHE="$HOME/.cache/CPM"      # shared JUCE 8.0.18-security + Catch2 cache
 cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug
 cmake --build build --target Tests Tenebrae_Standalone --parallel 4
 ctest --test-dir build --output-on-failure
@@ -25,7 +25,7 @@ Release/universal + pluginval + auval run in CI, not locally.
 **Known org-level issue (2026-07-16):** the macOS release job fails at "Import signing certificate" (broken secret, fix pending) - Windows release assets still succeed; do not retry-loop the macOS job until the secret is fixed.
 
 ## Conventions & guardrails
-- JUCE 8.0.14 via CPM · C++20 · AGPLv3 · Pamplejuce `SharedCode` pattern · manufacturer `Yvsv`, plugin code `Tnbr`, `com.yvesvogl.tenebrae`.
+- JUCE 8.0.18-security via CPM · C++20 · AGPLv3 · Pamplejuce `SharedCode` pattern · manufacturer `Yvsv`, plugin code `Tnbr`, `com.yvesvogl.tenebrae`.
 - **Real-time safety:** no alloc/lock/file-IO/logging on the audio thread; allocate in `prepareToPlay`; `reset()` clears all state; `ScopedNoDenormals`; smoothed params; report latency via `setLatencySamples` where the chain adds any.
 - **DryWetMixer gotcha (JUCE 8.0.14):** prime `setWetMixProportion(mix)` before `reset()` in `prepare()` (else it ramps from 100% wet). See sibling `overture`.
 - **`main` is protected** — no direct commits; feature branch + PR, green CI required (Conventional Commits). New DSP needs tests (null/reference, NaN/Inf sweep, state round-trip, latency).
