@@ -278,14 +278,12 @@ void TenebraeEngine::prepare (const juce::dsp::ProcessSpec& spec)
     // from "fully wet" over its internal 50ms default ramp.
     dryWetMixer.setWetMixProportion (lastMixProportion);
 
-    // Re-seed the Tight/Mix smoothers at the new sample rate, but pin
+    // Re-seed the Tight smoother at the new sample rate, but pin
     // current == target to whatever was last requested (defaulting to the
     // ParameterLayout defaults on first prepare) - otherwise the ramp would
     // sweep up from a default-constructed 0 Hz/0.0 on the very first block.
     tightFrequencySmoothed.reset (sampleRate, smoothingTimeSeconds);
     tightFrequencySmoothed.setCurrentAndTargetValue (lastTightHz);
-    mixSmoothed.reset (sampleRate, smoothingTimeSeconds);
-    mixSmoothed.setCurrentAndTargetValue (lastMixProportion);
 
     reset();
 
@@ -407,7 +405,6 @@ void TenebraeEngine::setLevelDb (float newLevelDb)
 void TenebraeEngine::setMixProportion (float newProportion01)
 {
     lastMixProportion = newProportion01;
-    mixSmoothed.setTargetValue (newProportion01);
 }
 
 void TenebraeEngine::setVoicing (int newVoicingIndex)
@@ -639,7 +636,6 @@ void TenebraeEngine::processChunk (juce::dsp::AudioBlock<float>& block)
     }
 
     const auto tightHz = clampBelowNyquist (tightFrequencySmoothed.skip (static_cast<int> (numSamples)), sampleRate);
-    const auto wetMix = mixSmoothed.skip (static_cast<int> (numSamples));
     const auto presenceDb = clampPresenceDb (presenceDbSmoothed.skip (static_cast<int> (numSamples)));
 
     // Triode-engine continuous controls. Like the tone stack's band gains
@@ -670,7 +666,9 @@ void TenebraeEngine::processChunk (juce::dsp::AudioBlock<float>& block)
     }
 
     *tightHighPass.state = *juce::dsp::IIR::Coefficients<float>::makeHighPass (sampleRate, tightHz, filterQ);
-    dryWetMixer.setWetMixProportion (wetMix);
+    // DryWetMixer ramps this itself (50 ms, like Level). A second smoother in
+    // front of it made Mix lag behind Level and overshoot on preset changes.
+    dryWetMixer.setWetMixProportion (lastMixProportion);
     toneStack.updateCoefficients (static_cast<int> (numSamples));
 
     // Presence within presenceBypassEpsilonDb of exactly 0 dB is treated as

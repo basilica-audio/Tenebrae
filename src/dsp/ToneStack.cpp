@@ -31,11 +31,11 @@ void ToneStack::prepare (const juce::dsp::ProcessSpec& spec)
     trebleShelf.prepare (spec);
 
     bassDbSmoothed.reset (sampleRate, smoothingTimeSeconds);
-    bassDbSmoothed.setCurrentAndTargetValue (lastBassDb);
+    bassDbSmoothed.setCurrentAndTargetValue (lastBassDb + toneVoiceBassTiltDb[toneVoiceIndex]);
     midDbSmoothed.reset (sampleRate, smoothingTimeSeconds);
-    midDbSmoothed.setCurrentAndTargetValue (lastMidDb);
+    midDbSmoothed.setCurrentAndTargetValue (lastMidDb + toneVoiceMidTiltDb[toneVoiceIndex]);
     trebleDbSmoothed.reset (sampleRate, smoothingTimeSeconds);
-    trebleDbSmoothed.setCurrentAndTargetValue (lastTrebleDb);
+    trebleDbSmoothed.setCurrentAndTargetValue (lastTrebleDb + toneVoiceTrebleTiltDb[toneVoiceIndex]);
 
     reset();
 
@@ -65,38 +65,42 @@ void ToneStack::reset()
 void ToneStack::setBassDb (float newBassDb)
 {
     lastBassDb = newBassDb;
-    bassDbSmoothed.setTargetValue (newBassDb);
+    bassDbSmoothed.setTargetValue (newBassDb + toneVoiceBassTiltDb[toneVoiceIndex]);
 }
 
 void ToneStack::setMidDb (float newMidDb)
 {
     lastMidDb = newMidDb;
-    midDbSmoothed.setTargetValue (newMidDb);
+    midDbSmoothed.setTargetValue (newMidDb + toneVoiceMidTiltDb[toneVoiceIndex]);
 }
 
 void ToneStack::setTrebleDb (float newTrebleDb)
 {
     lastTrebleDb = newTrebleDb;
-    trebleDbSmoothed.setTargetValue (newTrebleDb);
+    trebleDbSmoothed.setTargetValue (newTrebleDb + toneVoiceTrebleTiltDb[toneVoiceIndex]);
 }
 
 void ToneStack::setToneVoice (int newToneVoiceIndex)
 {
     jassert (newToneVoiceIndex >= 0 && newToneVoiceIndex < 3);
     toneVoiceIndex = juce::jlimit (0, 2, newToneVoiceIndex);
+
+    // The tilt ramps together with the band gains. A step here would run ahead
+    // of the Level ramp on a preset change and overshoot both settings.
+    setBassDb (lastBassDb);
+    setMidDb (lastMidDb);
+    setTrebleDb (lastTrebleDb);
 }
 
 void ToneStack::updateCoefficients (int numSamples)
 {
     // Coefficient recomputation involves trig calls, so band gains are
     // smoothed and the filter coefficients re-derived once per block rather
-    // than per sample. The Tone Voice tilt (see the header) is added on top
-    // of each smoothed band value and the combined total clamped, so the
-    // user's Bass/Mid/Treble knobs stay fully live regardless of which Tone
-    // Voice is selected.
-    const auto bassDb = clampCombinedGainDb (bassDbSmoothed.skip (numSamples) + toneVoiceBassTiltDb[toneVoiceIndex]);
-    const auto midDb = clampCombinedGainDb (midDbSmoothed.skip (numSamples) + toneVoiceMidTiltDb[toneVoiceIndex]);
-    const auto trebleDb = clampCombinedGainDb (trebleDbSmoothed.skip (numSamples) + toneVoiceTrebleTiltDb[toneVoiceIndex]);
+    // than per sample. Each smoother carries the band knob plus the Tone Voice
+    // tilt (see the header); the combined value is clamped here.
+    const auto bassDb = clampCombinedGainDb (bassDbSmoothed.skip (numSamples));
+    const auto midDb = clampCombinedGainDb (midDbSmoothed.skip (numSamples));
+    const auto trebleDb = clampCombinedGainDb (trebleDbSmoothed.skip (numSamples));
 
     *bassShelf.state = *juce::dsp::IIR::Coefficients<float>::makeLowShelf (
         sampleRate, bassShelfFrequencyHz, shelfQ, juce::Decibels::decibelsToGain (bassDb));

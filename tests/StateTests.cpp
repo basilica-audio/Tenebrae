@@ -327,7 +327,14 @@ TEST_CASE ("T-S1: a v0.2.0 session state renders byte-identically to the v0.3.0 
     applyStateXml (migrated, fixtureXml);
     const auto migratedRender = renderMigrationProgramme (migrated, sampleRate, blockSize);
 
+    // The reference is the v0.3.0 layout defaults, not whatever the
+    // constructor's startup preset applied: since the factory "Default"
+    // preset (#47) a fresh instance starts at a trimmed level, which says
+    // nothing about migration.
     TenebraeAudioProcessor fresh;
+    for (auto* parameter : fresh.getParameters())
+        if (auto* ranged = dynamic_cast<juce::RangedAudioParameter*> (parameter))
+            ranged->setValueNotifyingHost (ranged->getDefaultValue());
     const auto freshRender = renderMigrationProgramme (fresh, sampleRate, blockSize);
 
     CHECK (TestHelpers::buffersAreByteIdentical (migratedRender, freshRender));
