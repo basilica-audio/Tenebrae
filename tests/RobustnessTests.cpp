@@ -665,6 +665,10 @@ TEST_CASE ("T-X3: the oversized-block guard holds in every Triode mode", "[robus
     setParam (processor, ParamIDs::engine, 1.0f);
     setParam (processor, ParamIDs::gain, 30.0f);
 
+    // A fresh instance starts from the factory "Default" preset, which trims
+    // Level (issue #47). The level ratio asserted below is defined at unity.
+    setParam (processor, ParamIDs::level, 0.0f);
+
     for (const float quality : { 0.0f, 1.0f, 2.0f })
     {
         setParam (processor, ParamIDs::quality, quality);
