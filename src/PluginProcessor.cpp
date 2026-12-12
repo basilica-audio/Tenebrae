@@ -147,10 +147,15 @@ TenebraeAudioProcessor::~TenebraeAudioProcessor()
 
 void TenebraeAudioProcessor::LatencyReporter::timerCallback()
 {
-    const auto pending = owner.pendingLatencySamples.load (std::memory_order_relaxed);
+    owner.reportLatency();
+}
 
-    if (pending != owner.getLatencySamples())
-        owner.setLatencySamples (pending);
+void TenebraeAudioProcessor::reportLatency()
+{
+    const std::lock_guard<std::recursive_mutex> lock (latencyMutex);
+
+    // A no-op inside JUCE when the value is unchanged.
+    setLatencySamples (pendingLatencySamples.load (std::memory_order_relaxed));
 }
 
 //==============================================================================
@@ -283,7 +288,9 @@ void TenebraeAudioProcessor::prepareToPlay (double sampleRate, int samplesPerBlo
     // this value, so it is also published for LatencyReporter to re-report
     // from the message thread if it changes later - see PluginProcessor.h.
     pendingLatencySamples.store (engine.getLatencySamples(), std::memory_order_relaxed);
-    setLatencySamples (engine.getLatencySamples());
+    reportLatency();
+
+    bypassDelay.prepare (spec);
 }
 
 void TenebraeAudioProcessor::releaseResources()
@@ -293,6 +300,7 @@ void TenebraeAudioProcessor::releaseResources()
 void TenebraeAudioProcessor::reset()
 {
     engine.reset();
+    bypassDelay.reset();
 
     // Idle-rest fix (silentium's own AnalogMeter precedent - see that
     // repo's PluginProcessor.cpp): many hosts call reset() on transport
@@ -348,6 +356,8 @@ void TenebraeAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juc
         currentInputLevelDb.store (juce::Decibels::gainToDecibels (buffer.getMagnitude (0, numSamples), -100.0f),
                                    std::memory_order_relaxed);
 
+    runBypassDelay (buffer, false);
+
     juce::dsp::AudioBlock<float> block (buffer);
     engine.process (block);
 
@@ -360,6 +370,37 @@ void TenebraeAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juc
     // Publish the (possibly just-changed) latency for LatencyReporter: only
     // the message thread may call setLatencySamples() - see PluginProcessor.h.
     pendingLatencySamples.store (engine.getLatencySamples(), std::memory_order_relaxed);
+}
+
+void TenebraeAudioProcessor::processBlockBypassed (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
+{
+    juce::ScopedNoDenormals noDenormals;
+
+    for (auto channel = getTotalNumInputChannels(); channel < getTotalNumOutputChannels(); ++channel)
+        buffer.clear (channel, 0, buffer.getNumSamples());
+
+    runBypassDelay (buffer, true);
+}
+
+void TenebraeAudioProcessor::runBypassDelay (juce::AudioBuffer<float>& buffer, bool replaceWithDelayed) noexcept
+{
+    bypassDelay.setDelay (static_cast<float> (engine.getLatencySamples()));
+
+    const auto numChannels = juce::jmin (buffer.getNumChannels(), getTotalNumOutputChannels());
+
+    for (int channel = 0; channel < numChannels; ++channel)
+    {
+        auto* data = buffer.getWritePointer (channel);
+
+        for (int sample = 0; sample < buffer.getNumSamples(); ++sample)
+        {
+            bypassDelay.pushSample (channel, data[sample]);
+            const auto delayed = bypassDelay.popSample (channel);
+
+            if (replaceWithDelayed)
+                data[sample] = delayed;
+        }
+    }
 }
 
 //==============================================================================
@@ -396,8 +437,22 @@ void TenebraeAudioProcessor::setStateInformation (const void* data, int sizeInBy
 {
     const std::unique_ptr<juce::XmlElement> xmlState (getXmlFromBinary (data, sizeInBytes));
 
-    if (xmlState != nullptr && xmlState->hasTagName (apvts.state.getType()))
-        apvts.replaceState (juce::ValueTree::fromXml (*xmlState));
+    if (xmlState == nullptr || ! xmlState->hasTagName (apvts.state.getType()))
+        return;
+
+    auto state = juce::ValueTree::fromXml (*xmlState);
+
+    // A host chunk is untrusted input and "nan"/"inf" parse as numbers. Drop
+    // such entries, so replaceState() leaves those parameters at their default.
+    for (auto index = state.getNumChildren(); --index >= 0;)
+    {
+        const auto child = state.getChild (index);
+
+        if (child.hasProperty ("value") && ! std::isfinite (static_cast<double> (child["value"])))
+            state.removeChild (index, nullptr);
+    }
+
+    apvts.replaceState (state);
 }
 
 //==============================================================================

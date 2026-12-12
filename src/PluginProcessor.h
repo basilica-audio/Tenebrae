@@ -3,6 +3,8 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_dsp/juce_dsp.h>
 
+#include <mutex>
+
 #include "dsp/TenebraeEngine.h"
 #include "presets/PresetManager.h"
 
@@ -24,6 +26,10 @@ public:
     bool isBusesLayoutSupported (const BusesLayout& layouts) const override;
 
     void processBlock (juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
+
+    // Delays the dry signal by the reported latency, so that bypassing keeps
+    // the track aligned with the host's delay compensation.
+    void processBlockBypassed (juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
 
     //==============================================================================
     juce::AudioProcessorEditor* createEditor() override;
@@ -143,6 +149,20 @@ private:
     };
 
     std::atomic<int> pendingLatencySamples { 0 };
+
+    // setLatencySamples() is reached from prepareToPlay() (any host thread)
+    // and from the timer (message thread), and JUCE stores the value in a
+    // plain int. Recursive because a host may re-prepare from inside the
+    // latency notification. Never taken by processBlock().
+    std::recursive_mutex latencyMutex;
+    void reportLatency();
+
+    // Fed on every block, bypassed or not, so that the first bypassed block
+    // already holds the preceding input. 1024 matches the dry path's capacity
+    // in TenebraeEngine.
+    juce::dsp::DelayLine<float, juce::dsp::DelayLineInterpolationTypes::None> bypassDelay { 1024 };
+    void runBypassDelay (juce::AudioBuffer<float>&, bool replaceWithDelayed) noexcept;
+
     LatencyReporter latencyReporter { *this };
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (TenebraeAudioProcessor)

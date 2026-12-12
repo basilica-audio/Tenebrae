@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Bypassing the plugin in the host now delays the dry signal by the reported latency, so a
+  bypassed track no longer moves ahead of the rest of the session (#53).
+- Latency is reported to the host through one serialised path, closing a data race between
+  `prepareToPlay()` and the timer that re-reports it after an Engine or Quality change (#53).
+- `nan` or `inf` values in a saved session now load as the parameter's default (#53).
+
 ### Security
 
 - **JUCE bumped from 8.0.14 to 8.0.18-security.** The four upstream releases since 8.0.14 are
