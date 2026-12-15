@@ -16,10 +16,12 @@
         "bright": 0.0,
         "toneVoice": 0.0,
         "presence": 1.0,
-        "gateThreshold": -48.0,
+        "gateThreshold": -56.0,
         "gateAttack": 1.0,
         "gateHold": 20.0,
         "gateRelease": 150.0,
-        "gateOn": 1.0
+        "gateOn": 1.0,
+        "gateKey": 1.0,
+        "gateHysteresis": 6.0
     }
 }

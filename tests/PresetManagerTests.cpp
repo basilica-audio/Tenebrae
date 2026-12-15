@@ -765,6 +765,20 @@ TEST_CASE ("T-PR2: the eight original factory presets still render exactly as th
             parameter->setValueNotifyingHost (parameter->convertTo0to1 (expected.values[i]));
         }
 
+        // Deliberate sound change (CHANGELOG, Unreleased): the factory gate
+        // now listens to the input instead of the output, with the v0.2
+        // threshold moved 8 dB down to the input-referred scale. Everything
+        // else is still the captured v0.2 value.
+        const auto setByValue = [&] (const char* id, float value)
+        {
+            auto* parameter = viaCapturedValues.apvts.getParameter (id);
+            REQUIRE (parameter != nullptr);
+            parameter->setValueNotifyingHost (parameter->convertTo0to1 (value));
+        };
+        setByValue ("gateKey", 1.0f);
+        setByValue ("gateHysteresis", 6.0f);
+        setByValue ("gateThreshold", expected.values[11] - 8.0f);
+
         const auto capturedRender = renderPresetProgramme (viaCapturedValues, sampleRate, blockSize, totalSamples);
 
         CHECK (TestHelpers::buffersAreByteIdentical (presetRender, capturedRender));
