@@ -14,6 +14,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Latency is reported to the host through one serialised path, closing a data race between
   `prepareToPlay()` and the timer that re-reports it after an Engine or Quality change (#53).
 - `nan` or `inf` values in a saved session now load as the parameter's default (#53).
+- `processBlock` no longer allocates: filter coefficients are written in place instead of going
+  through `juce::dsp::IIR::Coefficients::makeXxx`. The coefficient values are the same, so the
+  sound does not change.
 
 ### Security
 

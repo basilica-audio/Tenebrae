@@ -44,13 +44,13 @@ void ToneStack::prepare (const juce::dsp::ProcessSpec& spec)
     // identity/uninitialised state. Includes the Tone Voice tilt so a
     // non-Flat voice selected before prepare() (e.g. restored from state) is
     // already reflected in the very first block's coefficients.
-    *bassShelf.state = *juce::dsp::IIR::Coefficients<float>::makeLowShelf (
+    *bassShelf.state = juce::dsp::IIR::ArrayCoefficients<float>::makeLowShelf (
         sampleRate, bassShelfFrequencyHz, shelfQ,
         juce::Decibels::decibelsToGain (clampCombinedGainDb (lastBassDb + toneVoiceBassTiltDb[toneVoiceIndex])));
-    *midPeak.state = *juce::dsp::IIR::Coefficients<float>::makePeakFilter (
+    *midPeak.state = juce::dsp::IIR::ArrayCoefficients<float>::makePeakFilter (
         sampleRate, midPeakFrequencyHz, midPeakQ,
         juce::Decibels::decibelsToGain (clampCombinedGainDb (lastMidDb + toneVoiceMidTiltDb[toneVoiceIndex])));
-    *trebleShelf.state = *juce::dsp::IIR::Coefficients<float>::makeHighShelf (
+    *trebleShelf.state = juce::dsp::IIR::ArrayCoefficients<float>::makeHighShelf (
         sampleRate, trebleShelfFrequencyHz, shelfQ,
         juce::Decibels::decibelsToGain (clampCombinedGainDb (lastTrebleDb + toneVoiceTrebleTiltDb[toneVoiceIndex])));
 }
@@ -102,11 +102,11 @@ void ToneStack::updateCoefficients (int numSamples)
     const auto midDb = clampCombinedGainDb (midDbSmoothed.skip (numSamples));
     const auto trebleDb = clampCombinedGainDb (trebleDbSmoothed.skip (numSamples));
 
-    *bassShelf.state = *juce::dsp::IIR::Coefficients<float>::makeLowShelf (
+    *bassShelf.state = juce::dsp::IIR::ArrayCoefficients<float>::makeLowShelf (
         sampleRate, bassShelfFrequencyHz, shelfQ, juce::Decibels::decibelsToGain (bassDb));
-    *midPeak.state = *juce::dsp::IIR::Coefficients<float>::makePeakFilter (
+    *midPeak.state = juce::dsp::IIR::ArrayCoefficients<float>::makePeakFilter (
         sampleRate, midPeakFrequencyHz, midPeakQ, juce::Decibels::decibelsToGain (midDb));
-    *trebleShelf.state = *juce::dsp::IIR::Coefficients<float>::makeHighShelf (
+    *trebleShelf.state = juce::dsp::IIR::ArrayCoefficients<float>::makeHighShelf (
         sampleRate, trebleShelfFrequencyHz, shelfQ, juce::Decibels::decibelsToGain (trebleDb));
 }
 

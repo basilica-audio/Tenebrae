@@ -244,7 +244,7 @@ void TenebraeEngine::prepare (const juce::dsp::ProcessSpec& spec)
     // non-default Presence value from a saved session, the very first block
     // must already reflect it rather than starting from an identity/
     // uninitialised coefficient set.
-    *presenceShelf.state = *juce::dsp::IIR::Coefficients<float>::makeHighShelf (
+    *presenceShelf.state = juce::dsp::IIR::ArrayCoefficients<float>::makeHighShelf (
         sampleRate, presenceShelfFrequencyHz, presenceShelfQ,
         juce::Decibels::decibelsToGain (clampPresenceDb (lastPresenceDb)));
 
@@ -290,14 +290,14 @@ void TenebraeEngine::prepare (const juce::dsp::ProcessSpec& spec)
     // Prime the Tight HPF coefficients immediately so the very first
     // process() call runs with correct, non-default coefficients rather
     // than an identity/uninitialised state.
-    *tightHighPass.state = *juce::dsp::IIR::Coefficients<float>::makeHighPass (
+    *tightHighPass.state = juce::dsp::IIR::ArrayCoefficients<float>::makeHighPass (
         sampleRate, clampBelowNyquist (lastTightHz, sampleRate), filterQ);
 
     // Prime the Bright shelf coefficients to whatever brightEnabled was last
     // set to (defaulting to off), same rationale as the Tight HPF above -
     // otherwise the very first block would run with default/identity
     // coefficients regardless of the actual Bright switch state.
-    *brightShelf.state = *juce::dsp::IIR::Coefficients<float>::makeHighShelf (
+    *brightShelf.state = juce::dsp::IIR::ArrayCoefficients<float>::makeHighShelf (
         sampleRate, brightShelfFrequencyHz, brightShelfQ,
         juce::Decibels::decibelsToGain (brightEnabled ? brightShelfGainDb : 0.0f));
 }
@@ -575,7 +575,7 @@ void TenebraeEngine::setBright (bool isBrightOn)
 
     brightEnabled = isBrightOn;
 
-    *brightShelf.state = *juce::dsp::IIR::Coefficients<float>::makeHighShelf (
+    *brightShelf.state = juce::dsp::IIR::ArrayCoefficients<float>::makeHighShelf (
         sampleRate, brightShelfFrequencyHz, brightShelfQ,
         juce::Decibels::decibelsToGain (brightEnabled ? brightShelfGainDb : 0.0f));
 }
@@ -665,7 +665,7 @@ void TenebraeEngine::processChunk (juce::dsp::AudioBlock<float>& block)
         }
     }
 
-    *tightHighPass.state = *juce::dsp::IIR::Coefficients<float>::makeHighPass (sampleRate, tightHz, filterQ);
+    *tightHighPass.state = juce::dsp::IIR::ArrayCoefficients<float>::makeHighPass (sampleRate, tightHz, filterQ);
     // DryWetMixer ramps this itself (50 ms, like Level). A second smoother in
     // front of it made Mix lag behind Level and overshoot on preset changes.
     dryWetMixer.setWetMixProportion (lastMixProportion);
@@ -691,7 +691,7 @@ void TenebraeEngine::processChunk (juce::dsp::AudioBlock<float>& block)
 
     if (! presenceBypassed)
     {
-        *presenceShelf.state = *juce::dsp::IIR::Coefficients<float>::makeHighShelf (
+        *presenceShelf.state = juce::dsp::IIR::ArrayCoefficients<float>::makeHighShelf (
             sampleRate, presenceShelfFrequencyHz, presenceShelfQ, juce::Decibels::decibelsToGain (presenceDb));
     }
 

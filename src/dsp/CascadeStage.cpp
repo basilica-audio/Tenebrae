@@ -57,9 +57,9 @@ void CascadeStage::prepare (const juce::dsp::ProcessSpec& spec)
 
     // Fixed filters - computed once here, never recomputed per block, since
     // neither corner frequency is user-automatable.
-    *interstageHighPass.state = *juce::dsp::IIR::Coefficients<float>::makeHighPass (
+    *interstageHighPass.state = juce::dsp::IIR::ArrayCoefficients<float>::makeHighPass (
         oversampledSampleRate, clampBelowNyquist (highPassFrequencyHz, oversampledSampleRate), filterQ);
-    *interstageLowPass.state = *juce::dsp::IIR::Coefficients<float>::makeLowPass (
+    *interstageLowPass.state = juce::dsp::IIR::ArrayCoefficients<float>::makeLowPass (
         oversampledSampleRate, clampBelowNyquist (lowPassFrequencyHz, oversampledSampleRate), filterQ);
 }
 
