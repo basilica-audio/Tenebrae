@@ -1,5 +1,9 @@
 #pragma once
 
+#if defined(__APPLE__)
+#include <pthread.h>
+#endif
+
 #include <juce_audio_basics/juce_audio_basics.h>
 #include <juce_dsp/juce_dsp.h>
 
@@ -374,6 +378,21 @@ namespace TestHelpers
             return count;
         }
 
+        // malloc/calloc/realloc calls on the guard's thread (MallocProbe.cpp).
+        inline std::atomic<int>& mallocCount()
+        {
+            static std::atomic<int> count { 0 };
+            return count;
+        }
+
+#if defined(__APPLE__)
+        inline pthread_t& countingThread()
+        {
+            static pthread_t thread {};
+            return thread;
+        }
+#endif
+
         inline std::atomic<bool>& allocationCountingArmed()
         {
             static std::atomic<bool> armed { false };
@@ -389,7 +408,11 @@ namespace TestHelpers
         AllocationGuard()
         {
             detail::allocationCount().store (0, std::memory_order_relaxed);
-            detail::allocationCountingArmed().store (true, std::memory_order_relaxed);
+            detail::mallocCount().store (0, std::memory_order_relaxed);
+#if defined(__APPLE__)
+            detail::countingThread() = pthread_self();
+#endif
+            detail::allocationCountingArmed().store (true, std::memory_order_release);
         }
 
         ~AllocationGuard()
@@ -400,6 +423,12 @@ namespace TestHelpers
         int getAllocationCount() const
         {
             return detail::allocationCount().load (std::memory_order_relaxed);
+        }
+
+        // Always zero outside macOS, where malloc is not counted.
+        int getMallocCount() const
+        {
+            return detail::mallocCount().load (std::memory_order_relaxed);
         }
 
         JUCE_DECLARE_NON_COPYABLE (AllocationGuard)

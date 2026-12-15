@@ -347,6 +347,26 @@ TEST_CASE ("The allocation guard itself works", "[robustness][allocation]")
         CHECK (guard.getAllocationCount() > 0);
     }
 
+#if defined(__APPLE__)
+    // Positive control for the malloc counter: without it a probe that is not
+    // linked in would make every getMallocCount() == 0 pass vacuously.
+    {
+        void* (*volatile allocate) (std::size_t) = &std::malloc;
+        const TestHelpers::AllocationGuard guard;
+        auto* deliberate = allocate (64);
+        const auto counted = guard.getMallocCount();
+        std::free (deliberate);
+        CHECK (counted == 1);
+    }
+
+    {
+        const TestHelpers::AllocationGuard guard;
+        juce::Array<float> array;
+        array.ensureStorageAllocated (8);
+        CHECK (guard.getMallocCount() > 0);
+    }
+#endif
+
     {
         const TestHelpers::AllocationGuard guard;
         volatile auto sum = 0.0f;
@@ -377,35 +397,16 @@ namespace
     }
 }
 
-TEST_CASE ("T-X1: the v0.3.0 signal paths add no allocations to processBlock",
-           "[robustness][allocation]")
+TEST_CASE ("T-X1: processBlock does not allocate", "[robustness][allocation]")
 {
-    // PRE-EXISTING BASELINE (reported in the PR, not fixed here).
-    //
-    // processBlock already allocated four times per block before this release,
-    // and still does: juce::dsp::IIR::Coefficients::makeHighPass/makeLowShelf/
-    // makePeakFilter/makeHighShelf each construct a ReferenceCountedObjectPtr
-    // with `new`, and the engine rebuilds the Tight high-pass plus the tone
-    // stack's three bands on every block. That is one allocation in
-    // TenebraeEngine::processChunk() and three in
-    // ToneStack::updateCoefficients().
-    //
-    // Fixing it means writing the coefficient arrays in place instead of going
-    // through the factory functions - which touches ToneStack, blacklisted by
-    // this brief precisely because the Classic path must stay byte-identical
-    // (T-S1 and T-PR2 are the release gates on that). So this release measures
-    // and reports the baseline rather than quietly changing it.
-    //
-    // What IS gated here, and what actually matters for this release: every
-    // v0.3.0 path - the triode cascade, the power amp, the pre-distortion key
-    // tap, the program-dependent release, and the engine/quality/key switches
-    // themselves - must add NOTHING to that baseline. All of their state is
-    // allocated in prepare(), and a switch is specified to be a pointer swap
-    // plus an in-place coefficient rebuild.
+    // Coefficients are written in place (juce::dsp::IIR::ArrayCoefficients),
+    // so no configuration may allocate. getAllocationCount() sees operator
+    // new on every platform; getMallocCount() also sees juce::Array and
+    // HeapBlock storage, on macOS.
     constexpr double sampleRate = 48000.0;
     constexpr int blockSize = 512;
     constexpr int measuredBlocks = 32;
-    constexpr int baselineAllocationsPerBlock = 4;
+    constexpr int baselineAllocationsPerBlock = 0;
 
     const auto countAllocationsOverBlocks = [&] (TenebraeAudioProcessor& processor, int numBlocks)
     {
@@ -418,7 +419,11 @@ TEST_CASE ("T-X1: the v0.3.0 signal paths add no allocations to processBlock",
 
         TestHelpers::AllocationGuard guard;
         driveProcessor (processor, block, midi, numBlocks, sampleRate);
-        return guard.getAllocationCount();
+        const auto allocations = guard.getAllocationCount();
+        const auto mallocs = guard.getMallocCount();
+        INFO (mallocs << " malloc calls over " << numBlocks << " blocks");
+        CHECK (mallocs == 0);
+        return allocations;
     };
 
     // The Classic baseline, measured rather than assumed.
@@ -433,9 +438,6 @@ TEST_CASE ("T-X1: the v0.3.0 signal paths add no allocations to processBlock",
 
     INFO ("Classic baseline: " << baseline << " allocations over " << measuredBlocks << " blocks");
 
-    // Guard the guard: should the baseline ever reach zero (i.e. someone fixes
-    // the coefficient factories), this test must be tightened rather than
-    // silently continuing to pass against a stale expectation.
     CHECK (baseline == baselineAllocationsPerBlock * measuredBlocks);
 
     SECTION ("no v0.3.0 configuration allocates more than the Classic baseline")
@@ -475,6 +477,37 @@ TEST_CASE ("T-X1: the v0.3.0 signal paths add no allocations to processBlock",
         }
     }
 
+    SECTION ("moving the tone controls and switches allocates nothing")
+    {
+        TenebraeAudioProcessor processor;
+        processor.prepareToPlay (sampleRate, blockSize);
+
+        juce::AudioBuffer<float> block (2, blockSize);
+        juce::MidiBuffer midi;
+        driveProcessor (processor, block, midi, 8, sampleRate);
+
+        const juce::String ids[] { ParamIDs::tight, ParamIDs::bass, ParamIDs::mid, ParamIDs::treble,
+                                   ParamIDs::presence, ParamIDs::bright, ParamIDs::voicing,
+                                   ParamIDs::toneVoice };
+        int allocations = 0, mallocs = 0;
+
+        for (int i = 0; i < 6; ++i)
+        {
+            for (const auto& id : ids)
+                processor.apvts.getParameter (id)->setValueNotifyingHost ((i % 2) == 0 ? 1.0f : 0.25f);
+
+            // Armed around processBlock only: setValueNotifyingHost allocates
+            // on the message thread, which is fine.
+            const TestHelpers::AllocationGuard guard;
+            driveProcessor (processor, block, midi, 3, sampleRate);
+            allocations += guard.getAllocationCount();
+            mallocs += guard.getMallocCount();
+        }
+
+        CHECK (allocations == 0);
+        CHECK (mallocs == 0);
+    }
+
     SECTION ("engine, quality and key switches allocate nothing beyond the baseline either")
     {
         // The switch path is the interesting one: it swaps a chain, re-derives
@@ -498,7 +531,7 @@ TEST_CASE ("T-X1: the v0.3.0 signal paths add no allocations to processBlock",
         // notifies APVTS listeners, and the preset system allocates while
         // marking itself dirty - which is legitimate and is not what the
         // real-time-safety claim is about.
-        int totalAllocations = 0;
+        int totalAllocations = 0, totalMallocs = 0;
 
         for (int i = 0; i < switches; ++i)
         {
@@ -523,6 +556,7 @@ TEST_CASE ("T-X1: the v0.3.0 signal paths add no allocations to processBlock",
                 driveProcessor (processor, block, midi, blocksPerSwitch, sampleRate,
                                 i * blocksPerSwitch * blockSize);
                 totalAllocations += guard.getAllocationCount();
+                totalMallocs += guard.getMallocCount();
             }
         }
 
@@ -531,6 +565,7 @@ TEST_CASE ("T-X1: the v0.3.0 signal paths add no allocations to processBlock",
         INFO (totalAllocations << " allocations across " << switches
               << " engine/quality/key switches, baseline " << expected);
         CHECK (totalAllocations == expected);
+        CHECK (totalMallocs == 0);
     }
 }
 
