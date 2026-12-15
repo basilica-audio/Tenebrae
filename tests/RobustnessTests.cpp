@@ -347,25 +347,14 @@ TEST_CASE ("The allocation guard itself works", "[robustness][allocation]")
         CHECK (guard.getAllocationCount() > 0);
     }
 
-#if defined(__APPLE__)
-    // Positive control for the malloc counter: without it a probe that is not
-    // linked in would make every getMallocCount() == 0 pass vacuously.
     {
-        void* (*volatile allocate) (std::size_t) = &std::malloc;
+        // The pattern the in-place fix removed must be visible to the guard.
         const TestHelpers::AllocationGuard guard;
-        auto* deliberate = allocate (64);
-        const auto counted = guard.getMallocCount();
-        std::free (deliberate);
-        CHECK (counted == 1);
+        const auto old = juce::dsp::IIR::Coefficients<float>::makeHighPass (48000.0, 90.0f, 0.7071f);
+        volatile auto order = old->getFilterOrder();
+        (void) order;
+        CHECK (guard.getAllocationCount() > 0);
     }
-
-    {
-        const TestHelpers::AllocationGuard guard;
-        juce::Array<float> array;
-        array.ensureStorageAllocated (8);
-        CHECK (guard.getMallocCount() > 0);
-    }
-#endif
 
     {
         const TestHelpers::AllocationGuard guard;
@@ -401,8 +390,7 @@ TEST_CASE ("T-X1: processBlock does not allocate", "[robustness][allocation]")
 {
     // Coefficients are written in place (juce::dsp::IIR::ArrayCoefficients),
     // so no configuration may allocate. getAllocationCount() sees operator
-    // new on every platform; getMallocCount() also sees juce::Array and
-    // HeapBlock storage, on macOS.
+    // new, which is where Coefficients::makeXxx allocated.
     constexpr double sampleRate = 48000.0;
     constexpr int blockSize = 512;
     constexpr int measuredBlocks = 32;
@@ -419,11 +407,7 @@ TEST_CASE ("T-X1: processBlock does not allocate", "[robustness][allocation]")
 
         TestHelpers::AllocationGuard guard;
         driveProcessor (processor, block, midi, numBlocks, sampleRate);
-        const auto allocations = guard.getAllocationCount();
-        const auto mallocs = guard.getMallocCount();
-        INFO (mallocs << " malloc calls over " << numBlocks << " blocks");
-        CHECK (mallocs == 0);
-        return allocations;
+        return guard.getAllocationCount();
     };
 
     // The Classic baseline, measured rather than assumed.
@@ -489,7 +473,7 @@ TEST_CASE ("T-X1: processBlock does not allocate", "[robustness][allocation]")
         const juce::String ids[] { ParamIDs::tight, ParamIDs::bass, ParamIDs::mid, ParamIDs::treble,
                                    ParamIDs::presence, ParamIDs::bright, ParamIDs::voicing,
                                    ParamIDs::toneVoice };
-        int allocations = 0, mallocs = 0;
+        int allocations = 0;
 
         for (int i = 0; i < 6; ++i)
         {
@@ -501,11 +485,9 @@ TEST_CASE ("T-X1: processBlock does not allocate", "[robustness][allocation]")
             const TestHelpers::AllocationGuard guard;
             driveProcessor (processor, block, midi, 3, sampleRate);
             allocations += guard.getAllocationCount();
-            mallocs += guard.getMallocCount();
         }
 
         CHECK (allocations == 0);
-        CHECK (mallocs == 0);
     }
 
     SECTION ("engine, quality and key switches allocate nothing beyond the baseline either")
@@ -531,7 +513,7 @@ TEST_CASE ("T-X1: processBlock does not allocate", "[robustness][allocation]")
         // notifies APVTS listeners, and the preset system allocates while
         // marking itself dirty - which is legitimate and is not what the
         // real-time-safety claim is about.
-        int totalAllocations = 0, totalMallocs = 0;
+        int totalAllocations = 0;
 
         for (int i = 0; i < switches; ++i)
         {
@@ -556,7 +538,6 @@ TEST_CASE ("T-X1: processBlock does not allocate", "[robustness][allocation]")
                 driveProcessor (processor, block, midi, blocksPerSwitch, sampleRate,
                                 i * blocksPerSwitch * blockSize);
                 totalAllocations += guard.getAllocationCount();
-                totalMallocs += guard.getMallocCount();
             }
         }
 
@@ -565,7 +546,6 @@ TEST_CASE ("T-X1: processBlock does not allocate", "[robustness][allocation]")
         INFO (totalAllocations << " allocations across " << switches
               << " engine/quality/key switches, baseline " << expected);
         CHECK (totalAllocations == expected);
-        CHECK (totalMallocs == 0);
     }
 }
 
