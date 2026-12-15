@@ -12,7 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Factory gate closes between notes (changes the sound; needs a listening check).** The 10
   factory presets with a Post key (and the start-up "Default") now key the gate from the input
   (Pre) with the threshold moved 8 dB down to the input-referred scale (Default: -56 dB,
-  hysteresis 6 dB, Auto release). With the old Post key at -48 dB and a 24 dB Gain, a -70 dBFS
+  hysteresis 6 dB, release 60 ms). With the old Post key at -48 dB and a 24 dB Gain, a -70 dBFS
   noise floor sat above the threshold and was never muted. Parameter defaults and saved
   sessions are unchanged.
 - Bypassing the plugin in the host now delays the dry signal by the reported latency, so a

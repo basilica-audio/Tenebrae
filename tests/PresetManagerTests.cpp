@@ -776,6 +776,7 @@ TEST_CASE ("T-PR2: the eight original factory presets still render exactly as th
             parameter->setValueNotifyingHost (parameter->convertTo0to1 (value));
         };
         setByValue ("gateKey", 1.0f);
+        setByValue ("gateReleaseMode", 0.0f); // a fresh instance starts from the factory Default
         setByValue ("gateHysteresis", 6.0f);
         setByValue ("gateThreshold", expected.values[11] - 8.0f);
 
